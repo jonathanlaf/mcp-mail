@@ -1,0 +1,21 @@
+{
+  "name": "mcp-mail",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-05-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "secrets": {
+    "required": ["IMAP_USERNAME", "IMAP_PASSWORD", "MCP_AUTH_TOKEN"]
+  },
+  "ratelimits": [
+    {
+      "name": "MCP_AUTH_FAILURES",
+      "namespace_id": "2171449313",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
+  // Local dev only. Setup uses a temporary config with the real binding and route.
+  "kv_namespaces": [
+    { "binding": "CONFIG", "id": "00000000000000000000000000000000" }
+  ]
+}

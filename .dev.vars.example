@@ -1,0 +1,7 @@
+# Local dev secrets for `wrangler dev`. Copy to `.dev.vars` and fill in.
+# Never commit `.dev.vars` — it holds real credentials.
+# Generate a separate local bearer and seed the pinned KV key as described in README.md.
+MCP_AUTH_TOKEN=replace-with-a-random-token
+MAIL_CONFIG_KEY=mail.json:replace-with-the-file-sha256
+IMAP_USERNAME=you@example.com
+IMAP_PASSWORD=your-imap-or-app-password

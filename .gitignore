@@ -1,0 +1,10 @@
+.dev.vars
+.env
+config.json
+config.jsonc
+.npm-cache/
+.pkg-tmp/
+.wrangler/
+.wrangler-local-mail.json
+node_modules/
+/[Aa][Gg][Ee][Nn][Tt][Ss]/[Tt][Aa][Ss][Kk][Ss].[Mm][Dd]
