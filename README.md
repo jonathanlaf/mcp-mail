@@ -1,7 +1,8 @@
 # mcp-mail
 
 An MCP (Model Context Protocol) server on Cloudflare Workers for mail providers
-that support IMAP over TLS with a password or app password. The Worker verifies
+that support IMAP over TLS with a password or app password. Optional SMTP
+submission uses separately configured credentials. The Worker verifies
 that its KV settings match a fingerprint pinned to the deployment before it
 authenticates using Worker secrets. The AI client
 connects through Streamable HTTP and never receives the mail credentials.
@@ -24,13 +25,46 @@ Your IMAP server
 |---|---|
 | `list_emails` | Newest emails in a folder (headers only), optionally unread-only |
 | `search_emails` | Search by from/to/subject/body/text/date/read/flagged |
-| `read_email` | Full message by UID (body truncated; small attachments optional) |
+| `read_email` | Parsed message by UID (2 MiB source limit; body truncated; small attachments optional) |
 | `list_folders` | Available mailboxes |
 | `mailbox_status` | Message counts for a folder |
 | `mark_email` | Mark read/unread, star/unstar by UID |
+| `copy_email`, `move_email` | Copy or move by UID to an existing folder; move requires native UID MOVE |
+| `save_draft` | Append an unsent message to a specified drafts folder |
+| `set_email_flags` | Add or remove Seen, Answered, Flagged, or Draft without replacing other flags |
+| `mark_deleted`, `undelete_email` | Toggle the Deleted flag without expunging |
+| `get_raw_email` | Original RFC 5322 bytes as base64, up to 2 MiB before encoding |
+| `download_attachment` | List attachment indices or return one MIME-decoded attachment as base64, up to 1 MiB from a message up to 2 MiB |
+| `create_folder`, `rename_folder` | Create or rename a mailbox |
+| `delete_folder` | Refuses deletion: standard IMAP cannot ensure a folder is still empty when it is deleted |
+| `send_email`, `reply_email`, `forward_email` | Submit new mail, threaded replies, or plain-text inline forwards via configured SMTP |
 
-Deliberately **not** included: move, delete, send. This server is read-focused so a
-misbehaving client cannot destroy mail or send as you.
+The bearer token authorizes every tool. For copy, move, or flag changes, supply
+`uidValidity` from `mailbox_status` when using a previously recorded UID: the
+Worker then refuses if the mailbox generation changed. There is no expunge tool.
+`delete_folder` always rejects `INBOX`, never deletes recursively, and never sends
+`DELETE` after a separate emptiness check. Even messages marked `Deleted` count
+as messages, and another client or a new delivery can race an emptiness check.
+
+Sending and drafts accept `from`, optional `sender` and `replyTo`, and `to`,
+`cc`, `bcc` arrays of `{ address, name? }` objects. The separate optional
+`envelopeFrom` defaults to `from.address`, not `sender`. Use ASCII addresses
+(punycode for international domains); names, subject, and filenames can be
+Unicode. The formatter handles plain text and HTML, at most 50 distinct
+recipients, and at most five attachments totaling 5 MiB decoded. Each attachment
+uses `{ filename, contentBase64, contentType? }`. `text` and `html` each allow
+256 Ki UTF-16 code units. SMTP submits Bcc recipients in the envelope only;
+the Bcc header is retained only in the mailbox copy of an unsent draft.
+
+Replies use the original `Reply-To`, or `From` if no `Reply-To` exists. They
+preserve available threading IDs and do not add the original To/Cc/Bcc.
+Inline forwards quote up to 64 Ki characters of the original text, but do not
+include original attachments. SMTP returns `accepted_by_smtp` only after the
+server accepts the message. This is not delivery or Inbox confirmation. If the
+connection drops after data transfer starts, `smtp_acceptance_unknown` includes
+the generated Message-ID; check before retrying to avoid duplicate mail. For
+actual Inbox placement, search for the returned Message-ID in `INBOX` of an
+authorized recipient test mailbox. No Delivery Status Notifications are requested.
 
 ## Install on Cloudflare
 
@@ -86,7 +120,9 @@ and reference it in `.mcp.json`:
 | `imap.username` | Yes | Login: full address or account name, as your provider expects. Also installed as the `IMAP_USERNAME` secret. |
 | `imap.password` | Yes, or env | Mail or app password. Override with `SETUP_IMAP_PASSWORD`. |
 | `mcpAuthToken` | Yes, or env | Random base64url bearer token, 32–128 characters without padding. Override with `SETUP_MCP_TOKEN`. Keep it unchanged unless you intend to rotate it. |
-| `smtp.host`/`smtp.port` | No | Stored alongside for a future send tool; omit if you only read mail. |
+| `smtp.host`/`smtp.port` | For SMTP | Submission endpoint; recommended ports 465 with implicit TLS or 587 with STARTTLS. |
+| `smtp.tls` | For SMTP | `implicit` or `starttls`. STARTTLS is mandatory when selected, with no plaintext fallback. Omit to leave sending disabled (including old SMTP metadata-only configurations). |
+| `smtp.username` / `smtp.password` | For SMTP | Password or app password via advertised `AUTH PLAIN` or `AUTH LOGIN` after TLS; no OAuth or anonymous submission. Override with `SETUP_SMTP_USERNAME` and `SETUP_SMTP_PASSWORD`. |
 | `address` | No | Display address recorded with the config. |
 
 Provider examples (username/password rules vary — check your provider):
@@ -113,8 +149,9 @@ If your existing Worker has a different name from the current default, set
   secrets. For an older deployment that used the unpinned `mail.json` key,
   run full setup once using the trusted provider settings and existing secrets.
 - **Update optional mail metadata without rotating secrets:** run
-  `npm run setup -- --skip-secrets` on a Worker that already has all three
-  secrets. Changing the IMAP endpoint requires full setup.
+  `npm run setup -- --skip-secrets` on a configured Worker. Enabling or
+  disabling SMTP, changing either active endpoint, or changing SMTP TLS mode
+  requires full setup.
 - **Validate without changing Cloudflare:** run `npm run setup -- --dry-run` to
   validate the non-secret settings and build the Worker locally.
 
@@ -128,7 +165,7 @@ For existing installations, setup also recognizes `CF_TOKEN`, `IMAP_PASSWORD`,
 and `MCP_BEARER_TOKEN` in the ignored local `.env`. The Worker credentials
 are never placed in KV or printed. Setup does not rewrite `wrangler.jsonc`.
 Each deployed Worker version pins a content-addressed KV key and verifies the
-contents before opening IMAP. An incomplete setup does not change the mail host
+contents before opening IMAP or SMTP. An incomplete setup does not change the mail host
 of a running version. Editing or replacing a pinned value in KV cannot redirect
 the Worker; make settings changes through setup instead.
 
@@ -147,7 +184,43 @@ the Worker; make settings changes through setup instead.
   rejects IMAP input containing NUL or line breaks, and never forwards raw
   upstream errors. The IMAP password goes only to the configured provider over TLS.
 - Responses are size-capped (bodies truncated, attachments ≤ 100 KB inlined, max 5)
-  so one call cannot dump a whole mailbox into context.
+  in `read_email`. Use the dedicated size-limited raw and attachment tools when
+  the original bytes or a single larger attachment are needed.
+
+## Pull request checks and releases
+
+GitHub Actions runs typecheck, test doubles, and a credential-free release
+bundle dry run on PRs to `main`. CodeQL and dependency review run independently
+on every PR; Dependabot tracks npm and Actions on the default branch.
+[CodeRabbit's free public-repository plan](https://www.coderabbit.ai/pricing#faq)
+is an optional AI review pilot. [Qodo](https://www.qodo.ai/solutions/open-source/)
+offers an open-source program by application, and
+[Copilot Free does not include GitHub PR review](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/code-review).
+None of these services is installed or required by the security jobs.
+
+To enable release CI, use `main` as the protected GitHub default branch. Restrict
+the `production` environment to deployments from the `main` branch only (no tag
+rules). Set variables `CLOUDFLARE_ACCOUNT_ID` and
+`CLOUDFLARE_WORKER_NAME`, and the `CLOUDFLARE_API_TOKEN` secret scoped to the
+existing Worker. Restrict creation and changes to production release tags. Only
+a published release that is neither a draft nor a prerelease and points to a
+commit on `main` can trigger production deployment. The release event's workflow
+has no production credentials; the verifier on `main` checks the live GitHub
+release metadata, tag, and ancestry before checking out the release commit.
+Open checkboxes in [AGENTS/TASKS.md](AGENTS/TASKS.md) block deployment through
+both the GitHub workflow and the local scripts. Dry runs remain available.
+
+The release helper uploads a code-only version carrying the active KV pin and
+existing secrets, then activates that version without changing routes or KV.
+It requires the active version to be the newest and checks again before changing
+traffic. Keep other Cloudflare deployments and settings changes outside a release
+run; these checks cannot make the Cloudflare API's last check and deployment
+atomic. If activation cannot be confirmed, inspect the reported version and the
+active deployment before retrying. An older active version with a newer staged
+one needs operator resolution; the release does not automatically adopt it.
+
+Run `node --experimental-strip-types scripts/release.ts --dry-run` to validate
+the release bundle without a production token or changes to Cloudflare.
 
 ## Local development
 
@@ -200,19 +273,21 @@ the rule it violates. It also blocks if Codex cannot complete the review.
 
 ## Project layout
 
-Run `npm run typecheck` to check the Worker and the Node.js scripts with the
-shared strict TypeScript options. Setup runs directly on Node.js 22.12+
-without a separate build step.
+Run `npm run typecheck`, `npm test`, and `npm run test:coverage`. Setup runs
+directly on Node.js 22.12+; the test doubles use module hooks available on Node.js
+22.15+ (CI uses Node.js 24).
 
 | Path | Purpose |
 |---|---|
 | `src/index.ts` | Worker entry: routing + bearer auth + MCP handler |
-| `src/server.ts` | MCP tool definitions |
+| `src/server.ts`, `src/tools/` | MCP registration, inputs, and handlers |
 | `src/imap.ts` | IMAP session lifecycle, pinned KV loading, and header fetching |
+| `src/imap-commands.ts` | Missing IMAP commands and byte-preserving bounded retrieval |
+| `src/message/`, `src/smtp/` | MIME formatting/parsing and TLS-only SMTP submission |
 | `src/email.ts` | Typed email summaries, body truncation, and attachment formatting |
 | `src/config.ts`, `src/security.ts` | Shared config contracts, validation, and fingerprinting |
 | `src/env.ts` | Worker bindings |
 | `scripts/setup.ts` | Installer CLI (config file → KV + secrets + Worker deployment) |
-| `scripts/settings.ts`, `scripts/wrangler.ts` | Setup config parsing and Wrangler integration |
+| `scripts/settings.ts`, `scripts/wrangler.ts`, `scripts/release.ts` | Setup settings, Wrangler commands, and code-only release |
 | `config.example.jsonc` | Documented config template |
 | `wrangler.jsonc` | Base Worker configuration and local KV binding |

@@ -1,12 +1,10 @@
 # AGENTS.md — mcp-mail
 
 ## What this is
-`mcp-mail` is a generic IMAP-over-MCP server on Cloudflare Workers. An AI client
-calls tools (`list_emails`, `search_emails`, `read_email`, `list_folders`,
-`mailbox_status`, `mark_email`) over Streamable HTTP; the Worker runs IMAP
-server-side via `cf-imap` (`cloudflare:sockets`). Mail credentials are never
-returned to MCP clients. Provider-agnostic: configure an IMAP server
-that accepts password or app-password authentication over TLS.
+`mcp-mail` is a generic mail-over-MCP server on Cloudflare Workers. Its tools
+use Streamable HTTP; the Worker runs IMAP with `cf-imap` and can optionally
+submit mail with SMTP. Mail credentials are never returned to MCP clients.
+Both transports require TLS and password or app-password authentication.
 
 ## Paths — read this first
 - **Live project root: `C:\Users\jonat\Codes\mcp-mail`** (open new sessions here).
@@ -16,6 +14,8 @@ that accepts password or app-password authentication over TLS.
   (excluding regenerable `node_modules`/caches) with a clean `tsc --noEmit`.
 
 ## Live deployment (verified working)
+- The current live deployment predates the SMTP and mailbox-management changes.
+  Do not deploy while [AGENTS/TASKS.md](AGENTS/TASKS.md) has open tasks.
 - Worker: `imap-mcp` on custom domain `https://imap-mcp.jonathanlafleur.ca/mcp`
   (`workers_dev: false`; account has no workers.dev subdomain). The ignored local
   `config.jsonc` pins this existing Worker; new installations default to `mcp-mail`.
@@ -25,6 +25,7 @@ that accepts password or app-password authentication over TLS.
   `MAIL_CONFIG_KEY` (`mail.json:<sha256>`). Its JSON contains host/port
   settings and optional address metadata, never passwords or tokens.
 - Secrets set: `IMAP_USERNAME`, `IMAP_PASSWORD`, `MCP_AUTH_TOKEN`.
+  Enabling SMTP through full setup adds `SMTP_USERNAME` and `SMTP_PASSWORD`.
 - Local `.env` (gitignored) holds `CF_TOKEN` + mail settings for operations.
 - Bearer token: set during setup; value is write-only in Cloudflare. Never print
   or commit secret values. If lost, regenerate (`wrangler secret put

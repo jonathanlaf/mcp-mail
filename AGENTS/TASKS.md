@@ -1,45 +1,19 @@
 # Project tasks
 
-## 1. Add baseline tests and reorganize modules
+Do not deploy while an item below is open.
 
-- Cover the existing MCP tools and setup behavior before moving files.
-- Organize the code into clearer modules without changing the public API or behavior. Keep shared types, validators, and transport code reusable.
-- Run type checks, tests, and the Wrangler dry run. Commit the refactor separately without a standalone code review.
+## Open
 
-## 2. Set up pull request checks
+- [ ] Verify the hosted PR and security checks and Dependabot on GitHub after the workflows reach the default branch (`main`). Local checks passed; no branch was pushed or repository settings changed.
+- [ ] Verify real Inbox placement using an authorized nonproduction sender and recipient test mailbox. Search the recipient's `INBOX` for the returned `Message-ID`. No live email was sent; `accepted_by_smtp` is not delivery confirmation.
 
-- Run type checks and tests on PRs targeting `main`. Use test doubles so CI never sends email or changes a real mailbox.
-- Run security checks on every PR. Evaluate free AI review options for a public repository separately; AI feedback should not be a prerequisite for the security checks.
-- Enable Dependabot after the PR checks are in place.
+## Completed locally
 
-## 3. Build SMTP transport and shared message formatting
-
-- Specify the supported TLS and authentication modes before implementing the SMTP connection.
-- Support `From`, `Sender`, `Reply-To`, `To`, `Cc`, `Bcc`, plain text, HTML, and attachments.
-- Keep `Sender` separate from `From` and the SMTP envelope sender. Deliver to `Bcc` recipients without exposing them in delivered message headers.
-- Generate `Message-ID` and support `In-Reply-To` and `References` for threading. Reuse the formatter for sending and saving drafts.
-
-## 4. Add IMAP tools
-
-- **Messages:** `copy_email`, `move_email`, `save_draft`, `set_email_flags`, `mark_deleted`, `undelete_email`.
-- **Retrieval:** `download_attachment`, `get_raw_email`. Document and test size limits.
-- **Folders:** `create_folder`, `rename_folder`, `delete_folder`. Add the folder-management commands missing from the current IMAP library.
-- Save drafts through IMAP without sending. Marking and unmarking deletion only changes the message flag; do not expose an expunge tool.
-- Delete only empty folders. Reject `INBOX` regardless of capitalization; never delete recursively. Refuse deletion if emptiness cannot be ensured, including if mail can arrive between the check and deletion. Messages marked deleted still count as messages.
-
-## 5. Add sending, replies, and forwarding
-
-- Expose `send_email`, `reply_email`, and `forward_email` through the shared formatter and SMTP transport.
-- Replies honor the original `Reply-To` (fall back to `From`) and set threading headers. Start with inline forwarding; reply-all and forwarding as an attachment are out of scope for the first pass.
-- Report successful submission as `accepted_by_smtp`, not confirmed delivery. As an optional follow-up, request Delivery Status Notifications when supported and report the result per recipient. No report means unknown, and a delivery report does not prove Inbox placement or that the message was read.
-- Verify actual Inbox placement only with an authorized test mailbox by searching its `INBOX` for the sent `Message-ID`.
-
-## 6. Complete coverage and review
-
-- Add tests alongside each feature, including successful calls, validation, authorization, and transport failures. Target 100% project-code line coverage and explicitly test the safety-critical branches.
-- Run a full code review at ultra effort, including security review and checks of every MCP tool path. Fix findings, rerun checks, and commit.
-
-## 7. Automate release deployment
-
-- Add a GitHub Actions workflow to deploy the Cloudflare Worker when a production release is published, excluding drafts and prereleases.
-- Verify the release workflow without changing production first. The code-only deployment must preserve the existing Worker route, pinned settings, and secrets.
+- [x] Add baseline tests before extracting shared tool registration and validation; commit the refactor separately (`2a2b34d`).
+- [x] Add PR checks, independent CodeQL and dependency review, and Dependabot configuration. Document optional free AI review separately.
+- [x] Add mandatory-TLS SMTP and a shared MIME formatter with separate sender and envelope fields, private Bcc, attachments, and threading metadata.
+- [x] Add UID-based IMAP management, drafts, bounded raw and attachment retrieval, and folder management. Standard IMAP cannot delete only if empty atomically, so `delete_folder` refuses rather than potentially losing mail. No expunge tool is exposed.
+- [x] Add sending, replies, and inline forwarding. Test success, rejection, and ambiguous SMTP acceptance without sending live email. Delivery Status Notifications are optional and not implemented.
+- [x] Validate with typecheck, offline tests, npm audit, and actual Wrangler setup and release dry runs. The coverage suite reports 100% project line coverage.
+- [x] Run the ultra-effort defensive review across the MCP tools, transports, settings, and workflows. Address findings and rerun the offline validations.
+- [x] Add the production-release workflow with active KV pin and secret preservation. Test version selection and activation using a fake control plane and verify the real bundle with a credential-free dry run. No production resources were changed.

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import type { Unstable_RawConfig } from "wrangler";
 import { z } from "zod";
 import { isMailConfigKey } from "../src/config.ts";
@@ -35,11 +35,31 @@ interface MailBinding {
   key: string;
 }
 
-export function createWranglerRunner(root: string, executable: string, configPath: string, env: NodeJS.ProcessEnv): WranglerRunner {
+export function assertDeploymentTasksCleared(root: string): void {
+  let tasks: string;
+  try {
+    tasks = readFileSync(join(root, "AGENTS", "TASKS.md"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  if (/^[ \t]*- \[ \][ \t]/m.test(tasks)) {
+    throw new Error("AGENTS/TASKS.md still has open tasks. No deployment was attempted.");
+  }
+}
+
+export function createWranglerRunner(
+  root: string,
+  executable: string,
+  configPath: string,
+  env: NodeJS.ProcessEnv,
+  envFile?: string,
+): WranglerRunner {
   function run(args: WranglerArgs): void;
   function run(args: WranglerArgs, capture: true): string;
   function run(args: WranglerArgs, capture = false): string | void {
     const commandArgs = [executable, ...args, "--config", configPath];
+    if (envFile) commandArgs.push("--env-file", envFile);
     const options = { cwd: root, env, encoding: "utf8" } as const;
     try {
       if (capture) return execFileSync(process.execPath, commandArgs, { ...options, stdio: ["ignore", "pipe", "inherit"] });

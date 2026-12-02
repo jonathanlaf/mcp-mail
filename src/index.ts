@@ -8,6 +8,9 @@ export type { Env } from "./env.ts";
 const encoder = new TextEncoder();
 const HSTS = "max-age=31536000";
 const MCP_ENDPOINT = "/mcp";
+// Covers five MiB of decoded attachments (base64 on the wire), plus message
+// bodies, including JSON escaping. Unauthenticated requests never reach this parser.
+const MAX_MCP_REQUEST_BYTES = 12 * 1024 * 1024;
 
 function timingSafeEqual(a: string, b: string): boolean {
   return a.length === b.length && crypto.subtle.timingSafeEqual(encoder.encode(a), encoder.encode(b));
@@ -36,7 +39,7 @@ async function serveMcp(request: Request, env: Env): Promise<Response> {
   // The SDK doesn't need the raw credential after the Worker has authorized the request.
   const headers = new Headers(request.headers);
   headers.delete("Authorization");
-  const handler = createMcpHandler(() => createMailServer(env));
+  const handler = createMcpHandler(() => createMailServer(env), { maxRequestBodySize: MAX_MCP_REQUEST_BYTES });
   return handler.fetch(new Request(request, { headers }));
 }
 

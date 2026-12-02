@@ -1,0 +1,65 @@
+name: Deploy verified Worker release
+
+on:
+  workflow_run:
+    workflows: [Published Worker release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy production code
+    if: ${{ github.ref == 'refs/heads/main' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'release' && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: mcp-mail-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release on the protected branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ ! "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ || ! "$RELEASE_RUN_TITLE" =~ ^Worker\ release\ ([0-9]+)$ ]]; then
+            echo 'The release event did not identify a release and commit.'
+            exit 1
+          fi
+          release_id="${BASH_REMATCH[1]}"
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq 'select(.draft == false and .prerelease == false and .published_at != null) | .tag_name')
+          if [[ -z "$tag" ]] || [[ "$(git rev-parse --verify "refs/tags/$tag^{commit}")" != "$RELEASE_SHA" ]]; then
+            echo 'The event does not match a currently published production release.'
+            exit 1
+          fi
+          git merge-base --is-ancestor "$RELEASE_SHA" HEAD
+          for revision in HEAD "$RELEASE_SHA"; do
+            if git grep -qE -- '^[[:blank:]]*- \[ \][[:blank:]]' "$revision" -- AGENTS/TASKS.md; then
+              echo 'AGENTS/TASKS.md still has open tasks. Production was not changed.'
+              exit 1
+            fi
+          done
+          git checkout --detach "$RELEASE_SHA"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node --experimental-strip-types scripts/release.ts --dry-run
+      - name: Activate the release code on the existing Worker
+        run: node --experimental-strip-types scripts/release.ts --publish
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

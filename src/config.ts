@@ -12,7 +12,14 @@ export interface MailEndpoint {
 export interface MailConfig extends MailEndpoint {
   smtpHost: string;
   smtpPort: number;
+  smtpTls?: SmtpTlsMode;
   address: string;
+}
+
+export type SmtpTlsMode = "implicit" | "starttls";
+
+export function isSmtpTlsMode(value: unknown): value is SmtpTlsMode {
+  return value === "implicit" || value === "starttls";
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -32,7 +39,7 @@ export function isMailConfigKey(value: unknown): value is string {
     && SHA256_PATTERN.test(value.slice(MAIL_CONFIG_KEY_PREFIX.length));
 }
 
-export function isMailEndpoint(value: unknown): value is MailEndpoint {
+export function isMailEndpoint(value: unknown): value is MailEndpoint & Record<string, unknown> {
   return isRecord(value) && isHostname(value["imapHost"]) && isPort(value["imapPort"]);
 }
 

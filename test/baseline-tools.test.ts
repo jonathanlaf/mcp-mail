@@ -10,11 +10,12 @@ Object.defineProperty(crypto.subtle, "timingSafeEqual", { value: timingSafeEqual
 const imapDouble = new URL("./fixtures/imap-double.ts", import.meta.url).href;
 registerHooks({
   resolve(specifier, context, next) {
-    return specifier === "cf-imap" ? { url: imapDouble, shortCircuit: true } : next(specifier, context);
+    if (specifier === "cf-imap" || specifier === "cloudflare:sockets") return { url: imapDouble, shortCircuit: true };
+    return next(specifier, context);
   },
 });
 const { default: worker } = await import("../src/index.ts");
-const { imap, reset, calls, email } = await import("./fixtures/imap-double.ts");
+const { reset, calls, email } = await import("./fixtures/imap-double.ts");
 
 const token = "x".repeat(32);
 const config = new TextEncoder().encode(JSON.stringify({ imapHost: "imap.example.com", imapPort: 993 })).buffer;
@@ -111,7 +112,7 @@ test("MCP tools/list preserves existing tool names and read-only annotations", a
   const { result } = await rpc("tools/list");
   const baseline = ["list_emails", "search_emails", "read_email", "list_folders", "mailbox_status", "mark_email"];
   assert.deepEqual(
-    result.tools.filter(({ name }) => baseline.includes(name)).map(({ name }) => name),
+    result.tools.slice(0, baseline.length).map(({ name }) => name),
     baseline,
   );
   for (const name of baseline.slice(0, -1)) {
@@ -166,7 +167,7 @@ test("unread and search queries group sequence ranges and bound round trips", as
 
 test("read_email prefers UID and omits oversized or extra attachment content", async () => {
   reset({
-    fetchEmails: async () => [{
+    fetchEmails: async () => [email(9), {
       ...email(2),
       body: { html: "<script>ignored</script><p>Hello&nbsp;&amp;&lt;&gt;&quot;&#39;</p>" + "x".repeat(21_000) },
       attachments: Array.from({ length: 21 }, (_, index) => ({
@@ -185,15 +186,18 @@ test("read_email prefers UID and omits oversized or extra attachment content", a
   assert.equal(read.attachments[0].contentBase64, undefined);
   assert.match(read.attachmentsNote, /1 additional attachments omitted/);
   assert.deepEqual(calls.find(([name]) => name === "fetchEmails"),
-    ["fetchEmails", { limit: [102, 102], useUid: true, fetchBody: true }]);
+    ["fetchEmails", { limit: [102, 102], useUid: true, fetchBody: true, byteLimit: 2 * 1024 * 1024 }]);
 
-  reset({ fetchEmails: async () => [email(3)] });
+  reset({ fetchEmails: async () => [{ ...email(3), internalDate: new Date(NaN) }] });
   const sequence = await tool("read_email", { seq: 3 });
   assert.equal(sequence.body, "Message 3");
   assert.equal(sequence.html, undefined);
-  assert.deepEqual(calls.find(([name]) => name === "fetchEmails"), ["fetchEmails", { limit: 3, fetchBody: true }]);
+  assert.equal(sequence.date, null);
+  assert.deepEqual(calls.find(([name]) => name === "fetchEmails"), ["fetchEmails", { limit: 3, fetchBody: true, byteLimit: 2 * 1024 * 1024 }]);
   reset();
   assert.deepEqual(await tool("read_email", { uid: 99 }), { error: "Error: No message found in INBOX (UID 99)." });
+  reset({ fetchEmails: async () => [{ ...email(3), size: 3 * 1024 * 1024 }] });
+  assert.match((await tool("read_email", { seq: 3 })).error, /exceeds 2 MiB/);
 });
 
 test("folder listing caps results and status returns the server counts", async () => {
@@ -219,13 +223,16 @@ test("folder listing caps results and status returns the server counts", async (
 test("mark_email uses UID flag additions and removals", async () => {
   reset({ storeFlags: async () => [{ flags: ["\\Seen"] }] });
   assert.deepEqual(await tool("mark_email", { uid: 102, seen: true, flagged: false }), {
-    folder: "INBOX", uid: 102, flags: ["\\Seen"],
+    folder: "INBOX", uid: 102, flags: ["Seen"],
   });
   assert.deepEqual(calls.filter(([name]) => name === "storeFlags"), [
     ["storeFlags", "102", ["Seen"], "add", true], ["storeFlags", "102", ["Flagged"], "remove", true],
   ]);
   reset();
   assert.deepEqual(await tool("mark_email", { uid: 5, flagged: false }), { folder: "INBOX", uid: 5, flags: [] });
+  reset({ selectFolder: async () => ({ uidValidity: 2 }) });
+  assert.match((await tool("mark_email", { uid: 5, uidValidity: 1, flagged: false })).error, /UIDVALIDITY changed/);
+  assert.ok(calls.every(([name]) => name !== "storeFlags"));
 });
 
 test("invalid input does not open IMAP, and IMAP failures are sanitized with logout attempted", async () => {
@@ -268,5 +275,4 @@ test("untrusted or invalid pinned settings never reach IMAP", async () => {
     assert.match((await tool("mailbox_status", {}, env)).error, /configuration is missing or invalid/);
   }
   assert.deepEqual(calls, []);
-  assert.equal(typeof imap.connect, "function");
 });

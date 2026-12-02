@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { isMailEndpoint, MAIL_CONFIG_FILENAME, mailConfigKey } from "../src/config.ts";
 import { loadSettings, parseSetupOptions, readBaseConfig } from "./settings.ts";
-import { activeMailKey, createWranglerRunner, selectNamespace, writeWranglerConfig } from "./wrangler.ts";
+import { activeMailKey, assertDeploymentTasksCleared, createWranglerRunner, selectNamespace, writeWranglerConfig } from "./wrangler.ts";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const WRANGLER = join(ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
@@ -19,7 +19,8 @@ function wranglerEnv(localEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME ?? STATE,
     WRANGLER_LOG_SANITIZE: "true",
   };
-  for (const secret of ["CF_TOKEN", "SETUP_IMAP_PASSWORD", "SETUP_MCP_TOKEN", "IMAP_PASSWORD", "MCP_BEARER_TOKEN", "MCP_AUTH_TOKEN"]) {
+  for (const secret of ["CF_TOKEN", "SETUP_IMAP_PASSWORD", "SETUP_MCP_TOKEN", "IMAP_PASSWORD", "MCP_BEARER_TOKEN", "MCP_AUTH_TOKEN",
+    "SETUP_SMTP_USERNAME", "SETUP_SMTP_PASSWORD", "SMTP_USERNAME", "SMTP_PASSWORD"]) {
     delete env[secret];
   }
   // Keep Wrangler's usual OAuth config location when using wrangler login.
@@ -31,6 +32,7 @@ async function main(): Promise<void> {
   const options = parseSetupOptions();
   const dryRun = options["dry-run"];
   const deployOnly = options["deploy-only"];
+  if (!dryRun) assertDeploymentTasksCleared(ROOT);
   if (!existsSync(WRANGLER)) throw new Error("Run npm ci first to install Wrangler.");
 
   const base = readBaseConfig(join(ROOT, "wrangler.jsonc"));
@@ -73,6 +75,10 @@ async function main(): Promise<void> {
       const current: unknown = JSON.parse(raw);
       if (!isMailEndpoint(current) || current.imapHost !== settings.mail.imapHost || current.imapPort !== settings.mail.imapPort) {
         throw new Error("The IMAP host or port changed. Run setup without --skip-secrets to supply credentials for the new endpoint.");
+      }
+      if (current["smtpTls"] !== settings.mail.smtpTls || (settings.mail.smtpTls !== undefined &&
+        (current["smtpHost"] !== settings.mail.smtpHost || current["smtpPort"] !== settings.mail.smtpPort))) {
+        throw new Error("The SMTP endpoint or TLS mode changed. Run setup without --skip-secrets to apply the change.");
       }
     }
 

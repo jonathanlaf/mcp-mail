@@ -5,6 +5,8 @@ export interface MailSecrets {
   IMAP_USERNAME: string;
   IMAP_PASSWORD: string;
   MCP_AUTH_TOKEN: string;
+  SMTP_USERNAME?: string;
+  SMTP_PASSWORD?: string;
 }
 
 export function isBearerToken(value: unknown): value is string {
@@ -17,4 +19,10 @@ export function isImapText(value: unknown): value is string {
 
 export function isImapCredential(value: unknown): value is string {
   return isImapText(value) && value.trim().length > 0;
+}
+
+// Leave room for the base64 expansion and AUTH PLAIN prefix within SMTP's
+// 512-octet command limit. Include the two SASL PLAIN NUL separators.
+export function smtpCredentialsFit(username: string, password: string): boolean {
+  return new TextEncoder().encode(`\0${username}\0${password}`).length <= 370;
 }
