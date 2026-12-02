@@ -1,6 +1,6 @@
 import PostalMime from "postal-mime";
 import type { CFImap } from "cf-imap";
-import { fetchRawMessage } from "../imap-commands.ts";
+import { fetchRawMessage } from "../imap/commands.ts";
 
 export async function readIncoming(imap: CFImap, folder: string, uid: number) {
   const raw = await fetchRawMessage(imap, folder, uid);

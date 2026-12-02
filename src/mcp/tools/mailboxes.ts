@@ -1,6 +1,6 @@
 import type { CFImap, Folder } from "cf-imap";
 import { z } from "zod";
-import { isImapText } from "../security.ts";
+import { isImapText } from "../../config/security.ts";
 import { folderField } from "./fields.ts";
 import { MailToolError } from "./register.ts";
 import type { RegisterTool } from "./register.ts";

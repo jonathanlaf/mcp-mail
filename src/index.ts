@@ -1,9 +1,9 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import type { Env } from "./env.ts";
-import { isBearerToken } from "./security.ts";
-import { createMailServer, MAIL_SERVER_INFO } from "./server.ts";
+import type { Env } from "./config/env.ts";
+import { isBearerToken } from "./config/security.ts";
+import { createMailServer, MAIL_SERVER_INFO } from "./mcp/server.ts";
 
-export type { Env } from "./env.ts";
+export type { Env } from "./config/env.ts";
 
 const encoder = new TextEncoder();
 const HSTS = "max-age=31536000";

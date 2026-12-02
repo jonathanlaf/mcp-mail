@@ -1,9 +1,11 @@
-import type { CFImap, ResponseItem } from "cf-imap";
-import { isImapText } from "./security.ts";
+import type { CFImap, Email, FetchEmailsProps, ResponseItem } from "cf-imap";
+import { isImapText } from "../config/security.ts";
 
 export const MAX_RAW_MESSAGE_BYTES = 2 * 1024 * 1024;
 export const MAX_DOWNLOAD_ATTACHMENT_BYTES = 1024 * 1024;
 const MAX_FETCH_RESPONSE_BYTES = MAX_RAW_MESSAGE_BYTES + 64 * 1024;
+/** Upper bound on IMAP FETCH roundtrips per tool call (scattered matches). */
+const MAX_FETCH_RANGES = 10;
 
 export class MessageNotFoundError extends Error {}
 export class MessageTooLargeError extends Error {}
@@ -133,4 +135,46 @@ export function encodeBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
   }
   return btoa(binary);
+}
+
+type SequenceRange = Extract<FetchEmailsProps["limit"], [number, number]>;
+
+export function fetchHeaders(imap: CFImap, range: SequenceRange): Promise<Email[]> {
+  return imap.fetchEmails({ limit: range, fetchBody: false });
+}
+
+export function newestFirst(a: Email, b: Email): number {
+  return b.seq - a.seq;
+}
+
+/**
+ * Fetch headers for scattered sequence numbers, newest first.
+ * Groups consecutive numbers into ranges to bound IMAP roundtrips.
+ */
+export async function fetchNewestHeaders(
+  imap: CFImap,
+  sequences: readonly number[],
+  limit: number,
+): Promise<{ emails: Email[]; totalMatches: number; rangesTruncated: boolean }> {
+  const totalMatches = sequences.length;
+  const wanted = [...sequences].sort((a, b) => b - a).slice(0, limit);
+  const ranges = toRanges(wanted);
+  const kept = ranges.slice(0, MAX_FETCH_RANGES);
+  const emails: Email[] = [];
+  for (const range of kept) {
+    emails.push(...await fetchHeaders(imap, range));
+  }
+  emails.sort(newestFirst);
+  return { emails, totalMatches, rangesTruncated: ranges.length > kept.length };
+}
+
+/** Group already-descending sequence numbers into contiguous [lo, hi] ranges. */
+function toRanges(sequences: readonly number[]): SequenceRange[] {
+  const ranges: SequenceRange[] = [];
+  for (const n of new Set(sequences)) {
+    const last = ranges[ranges.length - 1];
+    if (last && last[0] === n + 1) last[0] = n;
+    else ranges.push([n, n]);
+  }
+  return ranges;
 }

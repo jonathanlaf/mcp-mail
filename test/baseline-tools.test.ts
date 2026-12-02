@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { mailConfigKey } from "../src/config.ts";
+import { mailConfigKey } from "../src/config/mail.ts";
 
 // Keep the real HTTP handler, tool schemas, config pin, and tool execution;
 // only substitute the Cloudflare runtime primitive and remote IMAP client.

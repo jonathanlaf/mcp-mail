@@ -280,13 +280,11 @@ directly on Node.js 22.12+; the test doubles use module hooks available on Node.
 | Path | Purpose |
 |---|---|
 | `src/index.ts` | Worker entry: routing + bearer auth + MCP handler |
-| `src/server.ts`, `src/tools/` | MCP registration, inputs, and handlers |
-| `src/imap.ts` | IMAP session lifecycle, pinned KV loading, and header fetching |
-| `src/imap-commands.ts` | Missing IMAP commands and byte-preserving bounded retrieval |
-| `src/message/`, `src/smtp/` | MIME formatting/parsing and TLS-only SMTP submission |
-| `src/email.ts` | Typed email summaries, body truncation, and attachment formatting |
-| `src/config.ts`, `src/security.ts` | Shared config contracts, validation, and fingerprinting |
-| `src/env.ts` | Worker bindings |
+| `src/config/` | Worker bindings, shared mail settings, credential validation, and pinned KV loading |
+| `src/imap/` | `transport.ts` manages IMAP connections; `commands.ts` groups mailbox operations and bounded retrieval |
+| `src/mcp/` | MCP server, tool schemas, and handlers |
+| `src/message/` | MIME formatting and parsing, message previews, and attachment summaries |
+| `src/smtp/` | `transport.ts` manages TLS sockets and reply framing; `commands.ts` handles authentication and submission |
 | `scripts/setup.ts` | Installer CLI (config file → KV + secrets + Worker deployment) |
 | `scripts/settings.ts`, `scripts/wrangler.ts`, `scripts/release.ts` | Setup settings, Wrangler commands, and code-only release |
 | `config.example.jsonc` | Documented config template |

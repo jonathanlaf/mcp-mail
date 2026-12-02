@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import type { Env } from "./env.ts";
-import { withImap } from "./imap.ts";
+import type { Env } from "../config/env.ts";
+import { withImap } from "../imap/transport.ts";
 import { registerMailboxTools } from "./tools/mailboxes.ts";
 import { registerManagementTools } from "./tools/manage.ts";
 import { registerMarkEmail, registerReadMessageTools } from "./tools/messages.ts";

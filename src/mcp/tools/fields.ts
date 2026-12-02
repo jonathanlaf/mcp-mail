@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IMAP_STRING_PATTERN } from "../security.ts";
+import { IMAP_STRING_PATTERN } from "../../config/security.ts";
 
 // cf-imap quotes strings but does not reject command delimiters itself.
 export const imapString = z.string().regex(IMAP_STRING_PATTERN, "IMAP text cannot contain NUL or line breaks.");

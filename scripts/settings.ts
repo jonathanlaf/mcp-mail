@@ -4,10 +4,10 @@ import { parseArgs } from "node:util";
 import { parse } from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
 import { z } from "zod";
-import { isHostname, isPort, isRecord, isSmtpTlsMode } from "../src/config.ts";
-import type { MailConfig } from "../src/config.ts";
-import { isBearerToken, isImapCredential, smtpCredentialsFit } from "../src/security.ts";
-import type { MailSecrets } from "../src/security.ts";
+import { isHostname, isPort, isRecord, isSmtpTlsMode } from "../src/config/mail.ts";
+import type { MailConfig } from "../src/config/mail.ts";
+import { isBearerToken, isImapCredential, smtpCredentialsFit } from "../src/config/security.ts";
+import type { MailSecrets } from "../src/config/security.ts";
 
 const baseConfigSchema = z.looseObject({
   name: z.string().min(1),

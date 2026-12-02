@@ -1,9 +1,8 @@
 import type { SearchEmailsProps } from "cf-imap";
 import { z } from "zod";
-import { formatEmail, INCLUDE_ATTACHMENTS_DESCRIPTION, summarize } from "../email.ts";
-import type { EmailSummary, ReadEmailResult } from "../email.ts";
-import { changeSystemFlags, MAX_RAW_MESSAGE_BYTES } from "../imap-commands.ts";
-import { fetchHeaders, fetchNewestHeaders, newestFirst } from "../imap.ts";
+import { formatEmail, INCLUDE_ATTACHMENTS_DESCRIPTION, summarize } from "../../message/preview.ts";
+import type { EmailSummary, ReadEmailResult } from "../../message/preview.ts";
+import { changeSystemFlags, fetchHeaders, fetchNewestHeaders, MAX_RAW_MESSAGE_BYTES, newestFirst } from "../../imap/commands.ts";
 import { folderField, imapString, messageNumber, resultCount, uidField, uidValidityField } from "./fields.ts";
 import { MailToolError, selectForMutation } from "./register.ts";
 import type { RegisterTool } from "./register.ts";

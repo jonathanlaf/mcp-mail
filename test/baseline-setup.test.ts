@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mailConfigKey } from "../src/config.ts";
+import { mailConfigKey } from "../src/config/mail.ts";
 import { loadSettings, readBaseConfig } from "../scripts/settings.ts";
 import { activeMailKey, selectNamespace } from "../scripts/wrangler.ts";
 

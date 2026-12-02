@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
-import { isMailEndpoint, MAIL_CONFIG_FILENAME, mailConfigKey } from "../src/config.ts";
+import { isMailEndpoint, MAIL_CONFIG_FILENAME, mailConfigKey } from "../src/config/mail.ts";
 import { loadSettings, parseSetupOptions, readBaseConfig } from "./settings.ts";
 import { activeMailKey, assertDeploymentTasksCleared, createWranglerRunner, selectNamespace, writeWranglerConfig } from "./wrangler.ts";
 
