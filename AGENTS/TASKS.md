@@ -4,11 +4,12 @@ Do not deploy while an item below is open.
 
 ## Open
 
-- [ ] Verify the hosted PR and security checks and Dependabot on GitHub. The workflows are registered on `main`; hosted run results are still pending.
-- [ ] Verify real Inbox placement using an authorized nonproduction sender and recipient test mailbox. Search the recipient's `INBOX` for the returned `Message-ID`. No live email was sent; `accepted_by_smtp` is not delivery confirmation.
+- [ ] Revoke the exposed Cloudflare deployment token and add a fresh `CLOUDFLARE_API_TOKEN` as a GitHub `production` environment secret. The plaintext environment variable was removed; release deployment remains on hold until the replacement is confirmed.
 
-## Completed locally
+## Completed
 
+- [x] Verify the hosted typecheck, tests, release dry run, CodeQL, and dependency review on [PR #1](https://github.com/jonathanlaf/mcp-mail/pull/1). Confirm GitHub has the Dependabot configuration on `main` and security updates are enabled and unpaused. No scheduled version-update run was observed.
+- [x] Verify Inbox placement in disposable nonproduction mailboxes: invoke the Worker entry point with a loopback TLS socket adapter, submit one message to GreenMail, then find its exact `Message-ID` in the recipient's `INBOX` over TLS IMAP. No production mailbox was used.
 - [x] Add baseline tests before extracting shared tool registration and validation; commit the refactor separately (`2a2b34d`).
 - [x] Add PR checks, independent CodeQL and dependency review, and Dependabot configuration. Document optional free AI review separately.
 - [x] Add mandatory-TLS SMTP and a shared MIME formatter with separate sender and envelope fields, private Bcc, attachments, and threading metadata.
