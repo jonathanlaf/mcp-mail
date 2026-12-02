@@ -16,13 +16,13 @@ Both transports require TLS and password or app-password authentication.
 ## Live deployment (verified working)
 - The current live deployment predates the SMTP and mailbox-management changes.
   Do not deploy while [AGENTS/TASKS.md](AGENTS/TASKS.md) has open tasks.
-- Worker: `imap-mcp` on custom domain `https://imap-mcp.jonathanlafleur.ca/mcp`
+- Worker: `mcp-mail` on custom domain `https://mcp-mail.jonathanlafleur.ca/mcp`
   (`workers_dev: false`; account has no workers.dev subdomain). The ignored local
   `config.jsonc` pins this existing Worker; new installations default to `mcp-mail`.
 - Account ID `b281a8f3dd3489583f9b0d2a28f7439b`, zone `jonathanlafleur.ca`
   (`f408022998470c343957cf65dd480b59`).
-- KV namespace `imap-mcp-config` (binding `CONFIG`), key selected by
-  `MAIL_CONFIG_KEY` (`mail.json:<sha256>`). Its JSON contains host/port
+- The rename kept the existing KV namespace `imap-mcp-config` (binding `CONFIG`).
+  The key is selected by `MAIL_CONFIG_KEY` (`mail.json:<sha256>`). Its JSON contains host/port
   settings and optional address metadata, never passwords or tokens.
 - Secrets set: `IMAP_USERNAME`, `IMAP_PASSWORD`, `MCP_AUTH_TOKEN`.
   Enabling SMTP through full setup adds `SMTP_USERNAME` and `SMTP_PASSWORD`.
@@ -37,7 +37,7 @@ Both transports require TLS and password or app-password authentication.
   rewrite `wrangler.jsonc`. See README for credentials and options.
 - Code-only redeploy: `npm run deploy`. Typecheck: `npm run typecheck`.
 - Validate without deploying: `npm run setup -- --dry-run`.
-- Connect a client: Streamable HTTP `https://imap-mcp.jonathanlafleur.ca/mcp` +
+- Connect a client: Streamable HTTP `https://mcp-mail.jonathanlafleur.ca/mcp` +
   `Authorization: Bearer <MCP_AUTH_TOKEN>`.
 - `.dev.vars` for local secrets; seed local KV as described in README. The
   Worker never falls back to a default mail provider.
