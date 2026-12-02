@@ -1,0 +1,33 @@
+{
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "cf-imap": "^1.0.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.0.0",
+    "@types/node": "^22.20.7",
+    "jsonc-parser": "^3.3.1",
+    "typescript": "^5.0.0",
+    "wrangler": "^4.0.0"
+  },
+  "name": "mcp-mail",
+  "private": true,
+  "scripts": {
+    "deploy": "npm run setup -- --deploy-only",
+    "dev": "wrangler dev --local-protocol https",
+    "setup": "node --experimental-strip-types scripts/setup.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json"
+  },
+  "type": "module",
+  "version": "1.0.0",
+  "overrides": {
+    "miniflare": {
+      "ws": "^8.23.0"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261129.1": true
+  }
+}

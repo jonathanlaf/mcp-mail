@@ -1,0 +1,30 @@
+{
+  // Copy to config.jsonc (gitignored), replace the examples, then run npm run setup.
+  "workerName": "mcp-mail",
+
+  // Use a hostname in an active Cloudflare zone in the same account as the Worker.
+  // Omit customDomain to use an already enabled workers.dev subdomain instead.
+  "customDomain": "mcp-mail.example.com",
+
+  // Set this when authenticating to multiple Cloudflare accounts.
+  // "accountId": "your-32-character-cloudflare-account-id",
+  // Default KV namespace: "<workerName>-config". Use a unique name per deployment.
+  // "namespace": "mcp-mail-config",
+
+  "imap": {
+    "host": "imap.example.com",
+    // 993 uses implicit TLS. Other ports must support STARTTLS.
+    "port": 993,
+    "username": "you@example.com",
+    // "password": "your-imap-or-app-password",
+    // Or set SETUP_IMAP_PASSWORD in your environment.
+    // Use a provider app password if your provider requires one.
+  },
+
+  // "mcpAuthToken": "your-random-base64url-token",
+  // Or set SETUP_MCP_TOKEN in your environment.
+  // Use 32 random bytes encoded as base64url without padding; store it in a password manager.
+  // Optional metadata only; no sending is implemented:
+  // "smtp": { "host": "smtp.example.com", "port": 587 },
+  // "address": "you@example.com"
+}
