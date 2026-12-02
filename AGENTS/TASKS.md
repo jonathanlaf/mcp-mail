@@ -4,7 +4,7 @@ Do not deploy while an item below is open.
 
 ## Open
 
-- [ ] Verify the hosted PR and security checks and Dependabot on GitHub after the workflows reach the default branch (`main`). Local checks passed; no branch was pushed or repository settings changed.
+- [ ] Verify the hosted PR and security checks and Dependabot on GitHub. The workflows are registered on `main`; hosted run results are still pending.
 - [ ] Verify real Inbox placement using an authorized nonproduction sender and recipient test mailbox. Search the recipient's `INBOX` for the returned `Message-ID`. No live email was sent; `accepted_by_smtp` is not delivery confirmation.
 
 ## Completed locally
