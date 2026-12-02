@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { formatMessage } from "../src/message/format.ts";
-import type { ConnectSmtpSocket, SmtpConfig, SmtpSocket } from "../src/smtp/transport.ts";
+import type { SmtpConfig } from "../src/smtp/commands.ts";
+import type { ConnectSmtpSocket, SmtpSocket } from "../src/smtp/transport.ts";
 
 const connectorKey = Symbol.for("mcp-mail.test.smtp-connect");
 const socketHooks = registerHooks({
@@ -12,7 +13,7 @@ const socketHooks = registerHooks({
     return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
   },
 });
-const { submitSmtp, SmtpSubmissionError } = await import("../src/smtp/transport.ts");
+const { submitSmtp, SmtpSubmissionError } = await import("../src/smtp/commands.ts");
 socketHooks.deregister();
 
 const config: SmtpConfig = { host: "smtp.example.com", port: 465, tls: "implicit", username: "user", password: "password" };

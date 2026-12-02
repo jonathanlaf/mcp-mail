@@ -3,8 +3,8 @@ import { timingSafeEqual } from "node:crypto";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import PostalMime from "postal-mime";
-import { mailConfigKey } from "../src/config.ts";
-import { MAX_DOWNLOAD_ATTACHMENT_BYTES, MAX_RAW_MESSAGE_BYTES } from "../src/imap-commands.ts";
+import { mailConfigKey } from "../src/config/mail.ts";
+import { MAX_DOWNLOAD_ATTACHMENT_BYTES, MAX_RAW_MESSAGE_BYTES } from "../src/imap/commands.ts";
 import { connections, resetSockets, writes } from "./fixtures/mail-sockets.ts";
 
 Object.defineProperty(crypto.subtle, "timingSafeEqual", { value: timingSafeEqual });

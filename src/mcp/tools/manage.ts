@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { changeSystemFlags, createFolder, encodeBase64, fetchRawMessage, MAX_DOWNLOAD_ATTACHMENT_BYTES,
-  MessageNotFoundError, MessageTooLargeError, renameFolder, transferMessage } from "../imap-commands.ts";
-import { formatMessage, MessageFormatError, messageFields } from "../message/format.ts";
-import { readIncoming } from "../message/incoming.ts";
+  MessageNotFoundError, MessageTooLargeError, renameFolder, transferMessage } from "../../imap/commands.ts";
+import { formatMessage, MessageFormatError, messageFields } from "../../message/format.ts";
+import { readIncoming } from "../../message/incoming.ts";
 import { folderField, imapString, uidField, uidValidityField } from "./fields.ts";
 import { MailToolError, selectForMutation } from "./register.ts";
 import type { RegisterTool } from "./register.ts";

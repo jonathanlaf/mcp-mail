@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import type { Unstable_RawConfig } from "wrangler";
 import { z } from "zod";
-import { isMailConfigKey } from "../src/config.ts";
+import { isMailConfigKey } from "../src/config/mail.ts";
 import type { BaseConfig, SetupSettings } from "./settings.ts";
 
 const CONFIG_BINDING = "CONFIG";

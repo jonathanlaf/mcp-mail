@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
-import { isMailConfigKey } from "../src/config.ts";
+import { isMailConfigKey } from "../src/config/mail.ts";
 import { readBaseConfig } from "./settings.ts";
 import { assertDeploymentTasksCleared, createWranglerRunner } from "./wrangler.ts";
 

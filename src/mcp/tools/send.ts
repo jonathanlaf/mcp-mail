@@ -1,16 +1,16 @@
 import { z } from "zod";
 import { addressParser } from "postal-mime";
 import type { Email } from "postal-mime";
-import { isHostname, isPort, isSmtpTlsMode } from "../config.ts";
-import { htmlToText } from "../email.ts";
-import type { Env } from "../env.ts";
-import { getMailConfig, ImapConfigurationError } from "../imap.ts";
-import { emailAddressSchema, formatMessage, mailMessageSchema, messageFields, messageIdSchema } from "../message/format.ts";
-import type { MessageInput } from "../message/format.ts";
-import { readIncoming } from "../message/incoming.ts";
-import { isImapCredential } from "../security.ts";
-import { SmtpSubmissionError, submitSmtp } from "../smtp/transport.ts";
-import type { SmtpConfig } from "../smtp/transport.ts";
+import { isHostname, isPort, isSmtpTlsMode } from "../../config/mail.ts";
+import { htmlToText } from "../../message/preview.ts";
+import type { Env } from "../../config/env.ts";
+import { getMailConfig, MailConfigurationError } from "../../config/pinned-mail.ts";
+import { emailAddressSchema, formatMessage, mailMessageSchema, messageFields, messageIdSchema } from "../../message/format.ts";
+import type { MessageInput } from "../../message/format.ts";
+import { readIncoming } from "../../message/incoming.ts";
+import { isImapCredential } from "../../config/security.ts";
+import { SmtpSubmissionError, submitSmtp } from "../../smtp/commands.ts";
+import type { SmtpConfig } from "../../smtp/commands.ts";
 import { folderField, uidField } from "./fields.ts";
 import { translateMessageError } from "./manage.ts";
 import { MailToolError } from "./register.ts";
@@ -31,7 +31,7 @@ async function getSmtpConfig(env: Env): Promise<SmtpConfig> {
       return { host: smtpHost, port: smtpPort, tls: smtpTls, username: username.trim(), password };
     }
   } catch (error) {
-    if (!(error instanceof ImapConfigurationError)) throw error;
+    if (!(error instanceof MailConfigurationError)) throw error;
   }
   throw new MailToolError(SMTP_CONFIG_ERROR);
 }

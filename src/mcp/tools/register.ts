@@ -1,6 +1,6 @@
 import type { CallToolResult, McpServer, StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import type { CFImap } from "cf-imap";
-import { ImapConfigurationError } from "../imap.ts";
+import { MailConfigurationError } from "../../config/pinned-mail.ts";
 
 interface ToolDefinition<Input> {
   title: string;
@@ -32,7 +32,7 @@ function toolFailure(error: unknown): CallToolResult {
   let message = "The IMAP operation failed.";
   if (error instanceof MailToolError) {
     message = error.message;
-  } else if (error instanceof ImapConfigurationError) {
+  } else if (error instanceof MailConfigurationError) {
     message = "IMAP configuration is missing or invalid. Run setup or check the local configuration.";
   }
   // IMAP server errors may echo authentication commands or private data.
