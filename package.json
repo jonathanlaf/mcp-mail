@@ -17,6 +17,8 @@
     "deploy": "npm run setup -- --deploy-only",
     "dev": "wrangler dev --local-protocol https",
     "setup": "node --experimental-strip-types scripts/setup.ts",
+    "test": "node --experimental-strip-types --test \"test/*.test.ts\"",
+    "test:coverage": "node --experimental-strip-types --test --experimental-test-coverage --test-coverage-exclude=\"test/**\" \"test/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json && tsc -p scripts/tsconfig.json"
   },
   "type": "module",
