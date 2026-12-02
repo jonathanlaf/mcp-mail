@@ -1,0 +1,17 @@
+name: Published Worker release
+run-name: Worker release ${{ github.event.release.id }}
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  release:
+    name: Identify eligible release
+    if: ${{ github.event.release.draft == false && github.event.release.prerelease == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo 'Published production release; verification runs on the default branch.'

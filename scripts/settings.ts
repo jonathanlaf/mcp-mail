@@ -4,9 +4,9 @@ import { parseArgs } from "node:util";
 import { parse } from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
 import { z } from "zod";
-import { isHostname, isPort, isRecord } from "../src/config.ts";
+import { isHostname, isPort, isRecord, isSmtpTlsMode } from "../src/config.ts";
 import type { MailConfig } from "../src/config.ts";
-import { isBearerToken, isImapCredential } from "../src/security.ts";
+import { isBearerToken, isImapCredential, smtpCredentialsFit } from "../src/security.ts";
 import type { MailSecrets } from "../src/security.ts";
 
 const baseConfigSchema = z.looseObject({
@@ -104,11 +104,16 @@ export function loadSettings(
   }
 
   const smtp = isRecord(config["smtp"]) ? config["smtp"] : undefined;
+  const smtpTls = smtp?.["tls"];
+  if (smtpTls !== undefined && !isSmtpTlsMode(smtpTls)) {
+    throw new Error('smtp.tls must be "implicit" or "starttls".');
+  }
   const mail: MailConfig = {
     imapHost: hostname(imap?.["host"], "imap.host"),
     imapPort: port(imap?.["port"], "imap.port"),
     smtpHost: config["smtp"] === undefined ? "" : hostname(smtp?.["host"], "smtp.host"),
     smtpPort: config["smtp"] === undefined ? 0 : port(smtp?.["port"], "smtp.port"),
+    ...(smtpTls === undefined ? {} : { smtpTls }),
     address: optionalString(config["address"], "address") ?? "",
   };
 
@@ -123,6 +128,18 @@ export function loadSettings(
       throw new Error("Set mcpAuthToken or SETUP_MCP_TOKEN to a randomly generated base64url token (32–128 characters, no padding).");
     }
     secrets = { IMAP_USERNAME: username, IMAP_PASSWORD: password, MCP_AUTH_TOKEN: token };
+    if (smtpTls !== undefined) {
+      const smtpUsername = process.env.SETUP_SMTP_USERNAME ?? smtp?.["username"] ?? localEnv.SETUP_SMTP_USERNAME;
+      const smtpPassword = process.env.SETUP_SMTP_PASSWORD ?? smtp?.["password"] ?? localEnv.SETUP_SMTP_PASSWORD;
+      if (!isImapCredential(smtpUsername) || !isImapCredential(smtpPassword)) {
+        throw new Error("Supply SMTP credentials without NUL or line breaks via smtp.username/smtp.password or SETUP_SMTP_USERNAME/SETUP_SMTP_PASSWORD.");
+      }
+      if (!smtpCredentialsFit(smtpUsername.trim(), smtpPassword)) {
+        throw new Error("The SMTP username and password exceed the combined SMTP authentication limit.");
+      }
+      secrets.SMTP_USERNAME = smtpUsername.trim();
+      secrets.SMTP_PASSWORD = smtpPassword;
+    }
   }
 
   return { name, accountId, domain, namespace, mail, secrets };

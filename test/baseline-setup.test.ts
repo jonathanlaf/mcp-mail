@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
+import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { mailConfigKey } from "../src/config.ts";
 import { loadSettings, readBaseConfig } from "../scripts/settings.ts";
@@ -14,12 +15,13 @@ const namespaceId = "a".repeat(32);
 const activeKey = `mail.json:${"b".repeat(64)}`;
 const testToken = "t".repeat(32);
 
-function workspace(t: Parameters<Parameters<typeof test>[1]>[0]) {
+function workspace(t: TestContext) {
   mkdirSync(scratch, { recursive: true });
   const path = mkdtempSync(join(scratch, "setup-test-"));
   t.after(() => {
-    assert.equal(dirname(resolve(path)), resolve(scratch));
-    rmSync(path, { force: true, recursive: true });
+    const target = realpathSync(path);
+    assert.equal(dirname(target), join(realpathSync(root), ".wrangler"));
+    rmSync(target, { force: true, recursive: true });
   });
   return path;
 }
@@ -39,33 +41,26 @@ const example = {
   address: "public@example.com",
 };
 
-function createFixture(t: Parameters<Parameters<typeof test>[1]>[0], config = example) {
+function createFixture(t: TestContext, config: typeof example & { customDomain?: string; smtp?: object } = example) {
   const path = workspace(t);
-  for (const filename of ["scripts/setup.ts", "scripts/settings.ts", "scripts/wrangler.ts", "src/config.ts", "src/security.ts"]) {
-    const destination = join(path, filename);
-    mkdirSync(dirname(destination), { recursive: true });
-    copyFileSync(join(root, filename), destination);
-  }
-  const cli = join(path, "node_modules", "wrangler", "bin", "wrangler.js");
-  mkdirSync(dirname(cli), { recursive: true });
-  copyFileSync(join(root, "test", "fixtures", "wrangler-double.mjs"), cli);
-  writeFileSync(join(path, "package.json"), '{"type":"module"}');
-  // The fake CLI sits under node_modules, where Node does not inherit the enclosing package type.
-  writeFileSync(join(dirname(cli), "package.json"), '{"type":"module"}');
   writeFileSync(join(path, "wrangler.jsonc"), JSON.stringify(base));
+  writeFileSync(join(path, ".env"), `SETUP_IMAP_PASSWORD=sample-password\nSETUP_MCP_TOKEN=${testToken}\n`);
   writeFileSync(join(path, "fixture.jsonc"), JSON.stringify(config));
   const logPath = join(path, "commands.jsonl");
   writeFileSync(logPath, "");
-  function run(...args: string[]) {
-    return spawnSync(process.execPath, ["--experimental-strip-types", join(path, "scripts/setup.ts"), "--config", "fixture.jsonc", ...args], {
+  function run(args: string[] = [], overrides: NodeJS.ProcessEnv = {}) {
+    return spawnSync(process.execPath, [
+      "--experimental-strip-types", "--import", new URL("./fixtures/setup-offline.mjs", import.meta.url).href,
+      join(root, "scripts/setup.ts"), "--config", join(path, "fixture.jsonc"), ...args,
+    ], {
       cwd: path,
       encoding: "utf8",
       env: {
         SystemRoot: process.env.SystemRoot,
-        XDG_CONFIG_HOME: join(path, ".wrangler"),
-        SETUP_IMAP_PASSWORD: "sample-password",
-        SETUP_MCP_TOKEN: testToken,
+        NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE,
+        SETUP_FIXTURE: path,
         WRANGLER_DOUBLE_LOG: logPath,
+        ...overrides,
       },
     });
   }
@@ -74,6 +69,46 @@ function createFixture(t: Parameters<Parameters<typeof test>[1]>[0], config = ex
   }
   return { path, run, commands };
 }
+
+test("SMTP TLS setup pins its endpoint but handles credentials as separate secrets", async (t) => {
+  const smtp = { host: "smtp.example.com", port: 587, tls: "starttls", username: "smtp-user" };
+  const { run, commands } = createFixture(t, { ...example, smtp });
+  const rejected = run();
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /Supply SMTP credentials/);
+  const tooLong = run([], { SETUP_SMTP_PASSWORD: "p".repeat(370) });
+  assert.equal(tooLong.status, 1);
+  assert.match(tooLong.stderr, /combined SMTP authentication limit/);
+  const installed = run([], { SETUP_SMTP_PASSWORD: "smtp-secret" });
+  assert.equal(installed.status, 0, installed.stderr);
+  const [, put, deploy] = commands();
+  assert.equal(put.mail.smtpHost, smtp.host);
+  assert.equal(put.mail.smtpPort, smtp.port);
+  assert.equal(put.mail.smtpTls, smtp.tls);
+  assert.doesNotMatch(JSON.stringify(put.mail), /smtp-user|smtp-secret/);
+  assert.deepEqual(deploy.secretKeys, ["IMAP_USERNAME", "IMAP_PASSWORD", "MCP_AUTH_TOKEN", "SMTP_USERNAME", "SMTP_PASSWORD"]);
+  assert.equal(deploy.smtpPasswordWasPassedViaEnv, false);
+
+  const oldMail = JSON.stringify({ ...put.mail, smtpPort: 465, smtpTls: "implicit" });
+  const key = await mailConfigKey(new TextEncoder().encode(oldMail).buffer);
+  const skipped = run(["--skip-secrets"], { WRANGLER_DOUBLE_ACTIVE_KEY: key, WRANGLER_DOUBLE_ACTIVE_CONFIG: oldMail });
+  assert.equal(skipped.status, 1);
+  assert.match(skipped.stderr, /SMTP endpoint or TLS mode changed/);
+  assert.deepEqual(commands().at(-1).args.slice(0, 3), ["kv", "key", "get"]);
+});
+
+test("open project tasks block both local deploy modes before Wrangler, but allow dry-run", (t) => {
+  const { path, run, commands } = createFixture(t);
+  writeFileSync(join(path, "TASKS.md"), "- [x] Complete\n  - [ ] Still open\n");
+  for (const args of [[], ["--deploy-only"]]) {
+    const result = run(args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /still has open tasks/);
+  }
+  assert.deepEqual(commands(), []);
+  assert.equal(run(["--dry-run"]).status, 0);
+  assert.equal(commands().length, 1);
+});
 
 test("JSONC settings parse strictly and never require secrets in dry-run", (t) => {
   const path = workspace(t);
@@ -97,6 +132,7 @@ test("JSONC settings parse strictly and never require secrets in dry-run", (t) =
     [{ ...example, imap: { ...example.imap, username: "bad\nname" } }, /cannot contain NUL or line breaks/],
     [{ ...example, imap: { ...example.imap, port: 0 } }, /integer/],
     [{ ...example, smtp: {} }, /smtp.host/],
+    [{ ...example, smtp: { host: "smtp.example.com", port: 25, tls: "off" } }, /smtp.tls/],
     [{ ...example, address: "" }, /non-empty string/],
   ] as const) {
     writeFileSync(configPath, JSON.stringify(config));
@@ -111,7 +147,7 @@ test("JSONC settings parse strictly and never require secrets in dry-run", (t) =
 
 test("setup dry-run invokes only the Wrangler bundler and preserves the base config", (t) => {
   const { path, run, commands } = createFixture(t, { ...example, customDomain: "mail.example.com" });
-  const result = run("--dry-run");
+  const result = run(["--dry-run"]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /no Cloudflare resources changed/);
   const [bundle] = commands();
@@ -124,12 +160,12 @@ test("setup dry-run invokes only the Wrangler bundler and preserves the base con
   assert.deepEqual(bundle.config.routes, [{ pattern: "mail.example.com", custom_domain: true }]);
   assert.equal(bundle.config.account_id, example.accountId);
   assert.deepEqual(JSON.parse(readFileSync(join(path, "wrangler.jsonc"), "utf8")), base);
-  assert.deepEqual(readdirSync(join(path, ".wrangler")), []);
+  assert.equal(existsSync(dirname(bundle.configPath)), false);
 });
 
 test("full setup writes endpoint config and supplies secrets separately", async (t) => {
-  const { path, run, commands } = createFixture(t);
-  const result = run();
+  const { run, commands } = createFixture(t);
+  const result = run([], { SETUP_IMAP_PASSWORD: "supplied-in-env" });
   assert.equal(result.status, 0, result.stderr);
   const [lookup, put, deploy] = commands();
   assert.deepEqual(lookup.args, ["kv", "namespace", "list"]);
@@ -140,12 +176,12 @@ test("full setup writes endpoint config and supplies secrets separately", async 
   assert.deepEqual(deploy.config.kv_namespaces, [{ binding: "CONFIG", id: namespaceId }]);
   assert.deepEqual(deploy.secretKeys, ["IMAP_USERNAME", "IMAP_PASSWORD", "MCP_AUTH_TOKEN"]);
   assert.equal(deploy.passwordWasPassedViaEnv, false);
-  assert.deepEqual(readdirSync(join(path, ".wrangler")), []);
+  assert.equal(existsSync(dirname(deploy.configPath)), false);
 });
 
 test("deploy-only preserves the active KV pin and never uploads settings or secrets", (t) => {
-  const { path, run, commands } = createFixture(t);
-  const result = run("--deploy-only");
+  const { run, commands } = createFixture(t);
+  const result = run(["--deploy-only"]);
   assert.equal(result.status, 0, result.stderr);
   const recorded = commands();
   assert.deepEqual(recorded.map(({ args }) => args), [
@@ -157,12 +193,12 @@ test("deploy-only preserves the active KV pin and never uploads settings or secr
   const deploy = recorded.at(-1);
   assert.equal(deploy.config.vars.MAIL_CONFIG_KEY, activeKey);
   assert.equal(deploy.secretKeys, undefined);
-  assert.deepEqual(readdirSync(join(path, ".wrangler")), []);
+  assert.equal(existsSync(dirname(deploy.configPath)), false);
 });
 
 test("skip-secrets refuses a bad pin and noninteractive custom-domain setup stops before Cloudflare", (t) => {
   const skip = createFixture(t);
-  const failure = skip.run("--skip-secrets");
+  const failure = skip.run(["--skip-secrets"]);
   assert.equal(failure.status, 1);
   assert.match(failure.stderr, /integrity check/);
   assert.deepEqual(skip.commands().at(-1).args.slice(0, 3), ["kv", "key", "get"]);
@@ -171,6 +207,49 @@ test("skip-secrets refuses a bad pin and noninteractive custom-domain setup stop
   assert.equal(noninteractive.status, 1);
   assert.match(noninteractive.stderr, /interactive terminal/);
   assert.deepEqual(custom.commands(), []);
+});
+
+test("skip-secrets retains credentials only for the pinned IMAP endpoint", async (t) => {
+  const fixture = createFixture(t);
+  function withPin(mail: object) {
+    const raw = JSON.stringify(mail);
+    return mailConfigKey(new TextEncoder().encode(raw).buffer).then((key) => ({
+      WRANGLER_DOUBLE_ACTIVE_KEY: key,
+      WRANGLER_DOUBLE_ACTIVE_CONFIG: raw,
+    }));
+  }
+  const wrong = fixture.run(["--skip-secrets"], await withPin({ imapHost: "other.example.com", imapPort: 993 }));
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /IMAP host or port changed/);
+
+  const correct = fixture.run(["--skip-secrets"], await withPin({ imapHost: "imap.example.com", imapPort: 993 }));
+  assert.equal(correct.status, 0, correct.stderr);
+  const [put, deploy] = fixture.commands().slice(-2);
+  assert.deepEqual(put.args.slice(0, 3), ["kv", "key", "put"]);
+  assert.deepEqual(deploy.args, ["deploy", "--autoconfig=false"]);
+  assert.equal(deploy.secretKeys, undefined);
+});
+
+test("setup fails cleanly before deploying with invalid credentials or missing Wrangler", (t) => {
+  const fixture = createFixture(t);
+  for (const [overrides, message] of [
+    [{ SETUP_IMAP_PASSWORD: "invalid\npassword" }, /Supply an IMAP password/],
+    [{ SETUP_MCP_TOKEN: "short" }, /randomly generated base64url token/],
+    [{ WRANGLER_DOUBLE_MISSING: "1" }, /Run npm ci first/],
+  ] as const) {
+    const result = fixture.run([], overrides);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, message);
+  }
+  assert.deepEqual(fixture.commands(), []);
+});
+
+test("failed Wrangler deploy still removes the temporary config and secrets", (t) => {
+  const fixture = createFixture(t);
+  const result = fixture.run([], { WRANGLER_DOUBLE_DEPLOY_FAILURE: "1" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Wrangler deploy failed/);
+  assert.equal(existsSync(dirname(fixture.commands().at(-1).configPath)), false);
 });
 
 test("Wrangler lookups handle namespace creation races and refuse ambiguous or unpinned targets", () => {

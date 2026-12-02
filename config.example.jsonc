@@ -24,7 +24,13 @@
   // "mcpAuthToken": "your-random-base64url-token",
   // Or set SETUP_MCP_TOKEN in your environment.
   // Use 32 random bytes encoded as base64url without padding; store it in a password manager.
-  // Optional metadata only; no sending is implemented:
-  // "smtp": { "host": "smtp.example.com", "port": 587 },
+  // Optional SMTP submission. Omit smtp.tls to keep sending disabled.
+  // "smtp": {
+  //   "host": "smtp.example.com",
+  //   "port": 587,
+  //   "tls": "starttls", // or "implicit" (usually port 465)
+  //   "username": "you@example.com", // or SETUP_SMTP_USERNAME
+  //   "password": "your-smtp-app-password" // or SETUP_SMTP_PASSWORD
+  // },
   // "address": "you@example.com"
 }

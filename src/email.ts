@@ -44,7 +44,7 @@ export function summarize(email: Email): EmailSummary {
     from: email.from,
     to: email.to,
     subject: email.subject,
-    date: email.internalDate instanceof Date ? email.internalDate.toISOString() : null,
+    date: email.internalDate instanceof Date && Number.isFinite(email.internalDate.getTime()) ? email.internalDate.toISOString() : null,
     flags: email.flags,
     size: email.size,
   };
@@ -93,7 +93,7 @@ function truncate(text: string, maxChars: number): { text: string; truncated: bo
 }
 
 /** Minimal HTML-to-text fallback for messages with no text/plain part. */
-function htmlToText(html: string): string {
+export function htmlToText(html: string): string {
   return html
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<(br|p|div|h[1-6]|li|tr)\b[^>]*>/gi, "\n")

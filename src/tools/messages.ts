@@ -1,10 +1,11 @@
-import type { CFImap, SearchEmailsProps } from "cf-imap";
+import type { SearchEmailsProps } from "cf-imap";
 import { z } from "zod";
 import { formatEmail, INCLUDE_ATTACHMENTS_DESCRIPTION, summarize } from "../email.ts";
 import type { EmailSummary, ReadEmailResult } from "../email.ts";
+import { changeSystemFlags, MAX_RAW_MESSAGE_BYTES } from "../imap-commands.ts";
 import { fetchHeaders, fetchNewestHeaders, newestFirst } from "../imap.ts";
-import { folderField, imapString, messageNumber, resultCount } from "./fields.ts";
-import { MailToolError } from "./register.ts";
+import { folderField, imapString, messageNumber, resultCount, uidField, uidValidityField } from "./fields.ts";
+import { MailToolError, selectForMutation } from "./register.ts";
 import type { RegisterTool } from "./register.ts";
 
 const MAX_LIST_COUNT = 50;
@@ -111,10 +112,10 @@ export function registerReadMessageTools(register: RegisterTool): void {
     "read_email",
     {
       title: "Read email",
-      description: "Fetch one full email by UID (preferred, stable) or sequence number. Bodies are truncated to stay small.",
+      description: "Fetch one email by UID or sequence number. Raw messages are limited to 2 MiB; bodies are truncated to stay small.",
       inputSchema: z.object({
         folder: folderField,
-        uid: messageNumber.optional().describe("Message UID from list_emails/search_emails"),
+        uid: uidField.optional().describe("Message UID from list_emails/search_emails"),
         seq: messageNumber.optional().describe("Sequence number (less stable than UID)"),
         includeHtml: z.boolean().default(false).describe("Also include the raw HTML body (truncated)"),
         includeAttachments: z.boolean().default(false).describe(INCLUDE_ATTACHMENTS_DESCRIPTION),
@@ -126,13 +127,16 @@ export function registerReadMessageTools(register: RegisterTool): void {
       if (target === undefined) throw new MailToolError("Provide uid (preferred) or seq.");
       return imapOperation(async (imap) => {
         await imap.selectFolder(folder);
-        const [email] = uid !== undefined
-          ? await imap.fetchEmails({ limit: [uid, uid], useUid: true, fetchBody: true })
-          : await imap.fetchEmails({ limit: target, fetchBody: true });
+        const common = { fetchBody: true, byteLimit: MAX_RAW_MESSAGE_BYTES };
+        const messages = uid !== undefined
+          ? await imap.fetchEmails({ ...common, limit: [uid, uid], useUid: true })
+          : await imap.fetchEmails({ ...common, limit: target });
+        const email = messages.find((message) => uid !== undefined ? message.uid === uid : message.seq === target);
         if (!email) {
           const identifier = uid !== undefined ? `UID ${uid}` : `seq ${target}`;
           throw new MailToolError(`No message found in ${folder} (${identifier}).`);
         }
+        if (email.size > MAX_RAW_MESSAGE_BYTES) throw new MailToolError("The raw message exceeds 2 MiB.");
         return formatEmail(email, options);
       });
     },
@@ -147,24 +151,25 @@ export function registerMarkEmail(register: RegisterTool): void {
       description: "Set \\Seen (read/unread) and/or \\Flagged (starred) flags on one message by UID.",
       inputSchema: z.object({
         folder: folderField,
-        uid: messageNumber.describe("Message UID"),
+        uid: uidField,
+        uidValidity: uidValidityField,
         seen: z.boolean().optional().describe("true = mark read, false = mark unread"),
         flagged: z.boolean().optional().describe("true = star, false = unstar"),
       }),
       readOnly: false,
     },
-    async ({ folder, uid, seen, flagged }, imapOperation): Promise<MarkEmailResult> => {
+    async ({ folder, uid, uidValidity, seen, flagged }, imapOperation): Promise<MarkEmailResult> => {
       if (seen === undefined && flagged === undefined) throw new MailToolError("Provide seen and/or flagged.");
       return imapOperation(async (imap) => {
-        await imap.selectFolder(folder);
-        const add: string[] = [];
-        const remove: string[] = [];
+        await selectForMutation(imap, folder, uidValidity);
+        const add: ("Seen" | "Flagged")[] = [];
+        const remove: ("Seen" | "Flagged")[] = [];
         if (seen !== undefined) (seen ? add : remove).push("Seen");
         if (flagged !== undefined) (flagged ? add : remove).push("Flagged");
-        let updated: Awaited<ReturnType<CFImap["storeFlags"]>> = [];
-        if (add.length > 0) updated = await imap.storeFlags(String(uid), add, "add", true);
-        if (remove.length > 0) updated = await imap.storeFlags(String(uid), remove, "remove", true);
-        return { folder, uid, flags: updated[0]?.flags ?? [] };
+        let flags: string[] | null = null;
+        if (add.length > 0) flags = await changeSystemFlags(imap, uid, "add", add);
+        if (remove.length > 0) flags = await changeSystemFlags(imap, uid, "remove", remove);
+        return { folder, uid, flags: flags ?? [] };
       });
     },
   );

@@ -8,7 +8,7 @@ import { isImapCredential } from "./security.ts";
 export class ImapConfigurationError extends Error {}
 
 /** KV is mutable. Use its endpoint only if the bytes match this version's deployment pin. */
-async function getMailConfig(env: Env): Promise<MailEndpoint> {
+export async function getMailConfig(env: Env): Promise<MailEndpoint & Record<string, unknown>> {
   const key = env.MAIL_CONFIG_KEY;
   if (!isMailConfigKey(key)) throw new ImapConfigurationError();
 

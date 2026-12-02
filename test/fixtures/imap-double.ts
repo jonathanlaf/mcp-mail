@@ -1,5 +1,9 @@
 export const calls: [string, ...unknown[]][] = [];
 
+export function connect(): never {
+  throw new Error("Live sockets are not available in these tests.");
+}
+
 export function email(seq: number) {
   return {
     uid: 100 + seq, seq, subject: `Message ${seq}`, messageID: `<${seq}@example.com>`,
@@ -30,6 +34,21 @@ export function reset(overrides: Partial<typeof imap> = {}) {
 }
 
 export class CFImap {
+  private flagResponse: { line: string; literal: null }[] = [];
+  stream = { readUntilTag: async () => ({ items: this.flagResponse }) };
+
+  async command<T>(run: () => Promise<T>): Promise<T> { return run(); }
+  nextTag(): string { return "A1"; }
+  async send(_tag: string, command: string) {
+    const match = /^UID STORE (\d+) ([+-])FLAGS \((.*)\)$/.exec(command);
+    if (!match) throw new Error("Unexpected IMAP command");
+    const [, uid, sign, flags] = match;
+    const args = [uid, flags.split(" ").map((flag) => flag.slice(1)), sign === "+" ? "add" : "remove", true];
+    calls.push(["storeFlags", ...args]);
+    const updates = await imap.storeFlags(...args) as { flags: string[] }[];
+    this.flagResponse = updates.map((update) => ({ line: `* 1 FETCH (UID ${uid} FLAGS (${update.flags.join(" ")}))`, literal: null }));
+  }
+
   constructor(options: unknown) {
     calls.push(["constructor", options]);
     return new Proxy(this, {
