@@ -200,9 +200,11 @@ None of these services is installed or required by the security jobs.
 
 To enable release CI, use `main` as the protected GitHub default branch. Restrict
 the `production` environment to deployments from the `main` branch only (no tag
-rules). Set variables `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_WORKER_NAME`, and the `CLOUDFLARE_API_TOKEN` secret scoped to the
-existing Worker. Restrict creation and changes to production release tags. Only
+rules). Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_WORKER_NAME` as environment
+variables. Add a dedicated Cloudflare API token as the `CLOUDFLARE_API_TOKEN`
+environment secret. Give it [Editor access to the existing Worker](https://developers.cloudflare.com/workers/authorization/workers/);
+code-only releases don't need permission to change routes or write KV. Restrict
+creation and changes to production release tags. Only
 a published release that is neither a draft nor a prerelease and points to a
 commit on `main` can trigger production deployment. The release event's workflow
 has no production credentials; the verifier on `main` checks the live GitHub
