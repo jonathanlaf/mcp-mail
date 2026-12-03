@@ -10,8 +10,8 @@ credentials must never appear in MCP responses, logs, or commits.
 - Run `npm run typecheck` and `npm test`. Tests use disposable mail fixtures;
   do not use a production mailbox for tests.
 - Run `npm run setup -- --dry-run` with nonproduction settings to validate a
-  bundle without deploying. Do not deploy while [AGENTS/TASKS.md](AGENTS/TASKS.md)
-  has open tasks.
+  bundle without deploying. If a local `AGENTS/TASKS.md` exists, do not deploy
+  while it has open tasks. Keep that file out of Git.
 
 ## Configuration hygiene
 

@@ -209,8 +209,9 @@ a published release that is neither a draft nor a prerelease and points to a
 commit on `main` can trigger production deployment. The release event's workflow
 has no production credentials; the verifier on `main` checks the live GitHub
 release metadata, tag, and ancestry before checking out the release commit.
-Open checkboxes in [AGENTS/TASKS.md](AGENTS/TASKS.md) block deployment through
-both the GitHub workflow and the local scripts. Dry runs remain available.
+If you keep an optional local `AGENTS/TASKS.md`, open checkboxes in that file
+block deployment through the local scripts. Git ignores the file, so GitHub
+Actions cannot see your local copy. Dry runs remain available.
 
 The release helper uploads a code-only version carrying the active KV pin and
 existing secrets, then activates that version without changing routes or KV.
