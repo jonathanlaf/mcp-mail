@@ -10,7 +10,7 @@
     "@types/node": "^22.20.7",
     "jsonc-parser": "^3.3.1",
     "typescript": "^5.0.0",
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.171.1"
   },
   "name": "mcp-mail",
   "private": true,
